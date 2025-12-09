@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace MigrateData3to4
 {
@@ -18,7 +19,7 @@ namespace MigrateData3to4
 		#region "Declarations"
 
 		// *** Lock for thread-safe access to file and local cache ***
-		private readonly object m_Lock = new();
+		private readonly Lock m_Lock = new();
 
 		// *** File name ***
 		private string m_FileName = null;
@@ -291,8 +292,7 @@ namespace MigrateData3to4
 				if (!m_Sections.TryGetValue(SectionName, out Section)) return false;
 
 				// *** Check if the key exists ***
-				string Value;
-				if (Section.TryGetValue(Key, out Value))
+				if (Section.TryGetValue(Key, out _))
 					return true;
 				else
 					return false;
@@ -315,14 +315,12 @@ namespace MigrateData3to4
 				if (!m_Sections.TryGetValue(SectionName, out Section)) return;
 
 				// *** Check if the key exists ***
-				string Value;
-				if (Section.TryGetValue(Key, out Value))
+				if (Section.TryGetValue(Key, out _))
 				{
 					m_CacheModified = true;
 					Section.Remove(Key);
 				}
 			}
-
 		}
 
 		// *** Encode byte array ***

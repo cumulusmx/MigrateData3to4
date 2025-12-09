@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 
@@ -113,30 +115,42 @@ namespace MigrateData3to4
 			return new DateTime(Y, M, D);
 		}
 
-		internal static DateTime DdmmyyhhmmStrToDate(string d, string t)
+		internal static DateTime DdmmyyhhmmStrToLocalDate(string d, ref List<DateTime> dates)
 		{
-			// Horrible hack, but we have localised separators, but UK sequence, so localised parsing may fail
-			// Determine separators from the strings, allow for multi-byte!
-			var datSep = DateOrTimeSeparatorRegex().Match(d).Value;
-			var timSep = DateOrTimeSeparatorRegex().Match(t).Value;
-
-			// Converts a date string in UK order to a DateTime
-			string[] date = d.Split(new string[] { datSep }, StringSplitOptions.None);
-			string[] time = t.Split(new string[] { timSep }, StringSplitOptions.None);
-
-			int D = Convert.ToInt32(date[0]);
-			int M = Convert.ToInt32(date[1]);
-			int Y = Convert.ToInt32(date[2]);
-
-			// Double check - just in case we get a four digit year!
-			if (Y < 1900)
+			if (DateTime.TryParseExact(d, "dd/MM/yy HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var result))
 			{
-				Y += Y > 70 ? 1900 : 2000;
-			}
-			int h = Convert.ToInt32(time[0]);
-			int m = Convert.ToInt32(time[1]);
+				// if ambiguous attempt to map to correct DST offset
+				if (TimeZoneInfo.Local.IsAmbiguousTime(result))
+				{
+					// This localDt maps to two possible UTC instants (fall-back overlap).
+					// You can choose:
+					//  - the earlier offset (daylight) or
+					//  - the later offset (standard)
+					var offsets = TimeZoneInfo.Local.GetAmbiguousTimeOffsets(result);
+					TimeSpan chosenOffset;
+					if (dates.Count > 0 && dates[^1] >= result)
+					{
+						chosenOffset = offsets[0];
+					}
+					else
+					{
+						chosenOffset = offsets[1];
+						dates.Add(result);
+					}
 
-			return new DateTime(Y, M, D, h, m, 0, DateTimeKind.Local);
+					var dto = new DateTimeOffset(result, chosenOffset);
+					return dto.LocalDateTime;
+				}
+				else
+				{
+					// A “normal” unambiguous time
+					dates.Clear();
+					var offset = TimeZoneInfo.Local.GetUtcOffset(result);
+					var dto = new DateTimeOffset(result, offset);
+					return dto.LocalDateTime;
+				}
+			}
+			return DateTime.MinValue;
 		}
 
 		internal static long ToUnixTime(DateTime dateTime)

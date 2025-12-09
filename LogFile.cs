@@ -188,6 +188,7 @@ namespace MigrateData3to4
 		{
 			var lineNum = 1;
 			string outFile;
+			var ambiguousDates = new List<DateTime>();
 
 			var fieldCount = fileType switch
 			{
@@ -259,8 +260,16 @@ namespace MigrateData3to4
 
 					var fields = line.Split(Program.sepField);
 
-					// Do the date
+					// Do the date/time
 					fields[0] = Utils.DdmmyyStrToStr(fields[0]);
+
+					// The standard interval logs now use Unix TS
+					if (fileType == FileType.Monthly || fileType == FileType.Extra || fileType == FileType.AirLink)
+					{
+						fields[0] = fields[0] + ' ' + fields[1];
+						var entrydate = Utils.DdmmyyhhmmStrToLocalDate(fields[0], ref ambiguousDates);
+						fields[1] = Utils.ToUnixTime(entrydate).ToString();
+					}
 
 					// do the rest of the fields, converting comma decimals to dot
 					for (var i = 1; i < fields.Length; i++)
